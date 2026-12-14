@@ -1,0 +1,260 @@
+{
+  "tool": "sql-explain",
+  "version": "1.0.0",
+  "note": "Text-only analysis: no database connection, no schema, no EXPLAIN. String literals are masked before pattern checks so literal text cannot false-flag.",
+  "score_formula": "score = max(0, 100 - 40*blockers - 15*majors - 8*minors - 3*infos)",
+  "totals": {
+    "queries": 3,
+    "blockers": 0,
+    "majors": 3,
+    "minors": 2,
+    "infos": 3,
+    "flags": 8
+  },
+  "queries": [
+    {
+      "index": 1,
+      "label": "Q1 (clean): category totals, top categories by total implied value",
+      "sql": "SELECT category, COUNT(*) AS protocol_count, SUM(tvl_usd) AS total_tvl, SUM(implied_value_usd) AS total_implied FROM protocols WHERE token_status = 'pre-token' GROUP BY category HAVING COUNT(*) >= 3 ORDER BY total_implied DESC LIMIT 10",
+      "summary": "Reads category, COUNT(*) AS protocol_count, SUM(tvl_usd) AS total_tvl, SUM(implied_value_usd) AS total_implied from protocols, computing COUNT, SUM, filtered by 1 condition(s), grouped by category, keeping only groups where COUNT(*) >= 3, sorted by total_implied DESC, limited to 10 row(s).",
+      "structure": {
+        "statement_type": "SELECT",
+        "distinct": false,
+        "select_star": false,
+        "columns": [
+          "category",
+          "COUNT(*) AS protocol_count",
+          "SUM(tvl_usd) AS total_tvl",
+          "SUM(implied_value_usd) AS total_implied"
+        ],
+        "tables": [
+          {
+            "name": "protocols",
+            "alias": null,
+            "via": "FROM"
+          }
+        ],
+        "joins": [],
+        "comma_join": false,
+        "where": "token_status = 'pre-token'",
+        "predicates": [
+          "token_status = 'pre-token'"
+        ],
+        "predicate_count": 1,
+        "group_by": [
+          "category"
+        ],
+        "having": "COUNT(*) >= 3",
+        "order_by": [
+          "total_implied DESC"
+        ],
+        "limit": "10",
+        "offset": null,
+        "subqueries": 0,
+        "ctes": [],
+        "cte_count": 0,
+        "aggregates": [
+          {
+            "fn": "COUNT",
+            "count": 2
+          },
+          {
+            "fn": "SUM",
+            "count": 2
+          }
+        ],
+        "has_aggregate": true
+      },
+      "flags": [],
+      "score": 100,
+      "grade": "A",
+      "deducted": 0,
+      "counts": {
+        "blocker": 0,
+        "major": 0,
+        "minor": 0,
+        "info": 0,
+        "total": 0
+      }
+    },
+    {
+      "index": 2,
+      "label": "Q2 (hurried): swap-named protocols above $5M TVL, searched case-insensitively",
+      "sql": "SELECT * FROM protocols WHERE LOWER(name) LIKE '%swap%' AND tvl_usd > '5000000' ORDER BY implied_value_usd DESC",
+      "summary": "Reads all columns (*) from protocols, filtered by 2 condition(s), sorted by implied_value_usd DESC, with no row limit.",
+      "structure": {
+        "statement_type": "SELECT",
+        "distinct": false,
+        "select_star": true,
+        "columns": [
+          "*"
+        ],
+        "tables": [
+          {
+            "name": "protocols",
+            "alias": null,
+            "via": "FROM"
+          }
+        ],
+        "joins": [],
+        "comma_join": false,
+        "where": "LOWER(name) LIKE '%swap%' AND tvl_usd > '5000000'",
+        "predicates": [
+          "LOWER(name) LIKE '%swap%'",
+          "tvl_usd > '5000000'"
+        ],
+        "predicate_count": 2,
+        "group_by": [],
+        "having": null,
+        "order_by": [
+          "implied_value_usd DESC"
+        ],
+        "limit": null,
+        "offset": null,
+        "subqueries": 0,
+        "ctes": [],
+        "cte_count": 0,
+        "aggregates": [],
+        "has_aggregate": false
+      },
+      "flags": [
+        {
+          "id": "function_on_column",
+          "severity": "major",
+          "deduct": 15,
+          "message": "LOWER(name) wraps a column in a function inside WHERE — a shape that usually scans, because a plain index on the column cannot be used as-is (candidate-index language: confirm with EXPLAIN).",
+          "fix": "Compare the bare column instead: for date functions rewrite as a range (created_at >= '2026-01-01' AND created_at < '2027-01-01'); for LOWER/UPPER store a normalized column or use a case-insensitive collation; or add a functional index if your engine supports one.",
+          "evidence": "LOWER(name)"
+        },
+        {
+          "id": "leading_wildcard_like",
+          "severity": "major",
+          "deduct": 15,
+          "message": "LIKE '%swap%' starts with a wildcard, so no prefix index can narrow the search — a shape that usually scans.",
+          "fix": "Anchor the pattern ('abc%') if you can; for true substring search use a trigram/full-text index or a search column.",
+          "evidence": "LIKE '%swap%'"
+        },
+        {
+          "id": "quoted_numeric_comparison",
+          "severity": "minor",
+          "deduct": 8,
+          "message": "tvl_usd is compared to a quoted number ('5000000'); if the column is numeric, the engine may cast every row's value instead of the literal — an implicit-cast risk.",
+          "fix": "Drop the quotes for numeric columns, or cast the literal once: col > 100000000.",
+          "evidence": "tvl_usd vs '5000000'"
+        },
+        {
+          "id": "select_star",
+          "severity": "minor",
+          "deduct": 8,
+          "message": "SELECT * pulls every column, including ones the caller never reads; it also breaks silently when the schema gains a column.",
+          "fix": "Name the columns you need: SELECT id, name, ...",
+          "evidence": "*"
+        },
+        {
+          "id": "missing_limit",
+          "severity": "info",
+          "deduct": 3,
+          "message": "No LIMIT on a plain SELECT: the result set size is whatever the table holds today.",
+          "fix": "Add LIMIT if this feeds a page, report, or API response; leave it off only for deliberate full exports.",
+          "evidence": "no LIMIT"
+        }
+      ],
+      "score": 51,
+      "grade": "D",
+      "deducted": 49,
+      "counts": {
+        "blocker": 0,
+        "major": 2,
+        "minor": 2,
+        "info": 1,
+        "total": 5
+      }
+    },
+    {
+      "index": 3,
+      "label": "Q3 (hurried): large protocols not on Ethereum, excluding Risk Curators",
+      "sql": "SELECT name, category, tvl_usd, implied_value_usd FROM protocols WHERE tvl_usd >= 100000000 AND slug NOT IN (SELECT slug FROM protocol_chains WHERE chain = 'Ethereum') AND category != 'Risk Curators' ORDER BY implied_value_usd DESC",
+      "summary": "Reads name, category, tvl_usd, implied_value_usd from protocols, filtered by 3 condition(s), sorted by implied_value_usd DESC, with no row limit.",
+      "structure": {
+        "statement_type": "SELECT",
+        "distinct": false,
+        "select_star": false,
+        "columns": [
+          "name",
+          "category",
+          "tvl_usd",
+          "implied_value_usd"
+        ],
+        "tables": [
+          {
+            "name": "protocols",
+            "alias": null,
+            "via": "FROM"
+          },
+          {
+            "name": "protocol_chains",
+            "alias": null,
+            "via": "FROM"
+          }
+        ],
+        "joins": [],
+        "comma_join": false,
+        "where": "tvl_usd >= 100000000 AND slug NOT IN (SELECT slug FROM protocol_chains WHERE chain = 'Ethereum') AND category != 'Risk Curators'",
+        "predicates": [
+          "tvl_usd >= 100000000",
+          "slug NOT IN (SELECT slug FROM protocol_chains WHERE chain = 'Ethereum')",
+          "category != 'Risk Curators'"
+        ],
+        "predicate_count": 3,
+        "group_by": [],
+        "having": null,
+        "order_by": [
+          "implied_value_usd DESC"
+        ],
+        "limit": null,
+        "offset": null,
+        "subqueries": 1,
+        "ctes": [],
+        "cte_count": 0,
+        "aggregates": [],
+        "has_aggregate": false
+      },
+      "flags": [
+        {
+          "id": "not_in_subquery",
+          "severity": "major",
+          "deduct": 15,
+          "message": "NOT IN (SELECT ...) returns no rows at all if the subquery yields even one NULL — the classic silent-empty-result trap.",
+          "fix": "Prefer NOT EXISTS (SELECT 1 ... WHERE inner.key = outer.key), which is NULL-safe.",
+          "evidence": "NOT IN (SELECT ...)"
+        },
+        {
+          "id": "missing_limit",
+          "severity": "info",
+          "deduct": 3,
+          "message": "No LIMIT on a plain SELECT: the result set size is whatever the table holds today.",
+          "fix": "Add LIMIT if this feeds a page, report, or API response; leave it off only for deliberate full exports.",
+          "evidence": "no LIMIT"
+        },
+        {
+          "id": "not_equal_null_semantics",
+          "severity": "info",
+          "deduct": 3,
+          "message": "!= / <> never matches NULL rows (NULL != 'x' is unknown, not true) — rows with NULL in that column silently disappear.",
+          "fix": "If NULLs should count as 'not equal', write (col <> 'x' OR col IS NULL) or use IS DISTINCT FROM where supported.",
+          "evidence": "!="
+        }
+      ],
+      "score": 79,
+      "grade": "B",
+      "deducted": 21,
+      "counts": {
+        "blocker": 0,
+        "major": 1,
+        "minor": 0,
+        "info": 2,
+        "total": 3
+      }
+    }
+  ]
+}
