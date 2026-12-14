@@ -24,6 +24,14 @@ Every number above comes from the shipped evidence JSON, not from a
 model's impression of the query. Prompt-style explainers invent example
 queries; this one runs a script on yours.
 
+## Sample scored queries
+
+Real sample output, no paid source in this repo:
+
+- [The three queries](sample-output/radar-queries.sql) — Q1 clean (100/100), Q2 hurried `SELECT *` (51/100), Q3 `NOT IN` NULL trap (79/100)
+- [Explainer output](sample-output/radar-explainer-output.txt) — clause-by-clause breakdown, flags and fixes
+- [Evidence JSON](sample-output/radar-explainer-evidence.json) — the machine-readable scores behind the numbers above
+
 ## Get the full skill
 
 **→ [Mas Boy's creator profile on Agensi](https://www.agensi.io/r/MASBOY?to=/creators/masboyalexandria)** — $9.99; the direct listing link replaces this line the moment it goes live.
